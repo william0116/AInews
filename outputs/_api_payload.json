@@ -1,0 +1,1 @@
+{"model": "ernie-4.0-8k", "messages": [{"role": "user", "content": "请用100字以内介绍AI大模型的发展趋势"}], "max_tokens": 500}

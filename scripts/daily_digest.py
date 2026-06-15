@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/Users/william/newscraft/.venv/bin/python
 """daily_digest.py — 每日AI速递提示词生成器
 
 将 01_topics.json 中的 8-10 条 AI 热点分类整理，生成 03_digest_prompt.md

@@ -1,0 +1,300 @@
+{
+  "source": "follow-builders",
+  "generated_at": "2026-06-15T08:32:06.078329",
+  "feed_generated_at": "2026-06-14T07:54:00.739Z",
+  "stats": {
+    "podcastEpisodes": 1,
+    "xBuilders": 14,
+    "totalTweets": 25,
+    "blogPosts": 0,
+    "feedGeneratedAt": "2026-06-14T07:54:00.739Z"
+  },
+  "topics": [
+    {
+      "title": "[播客] Biohub: The Future of Biology is Open-Source with Co-Founders Mark Zuckerberg, Priscilla Chan, and Head of Science Alex Rives",
+      "content": "Speaker 1 | 00:00 - 00:02\nWe just wanna give tools to the whole scientific community.\n\nSpeaker 2 | 00:02 - 00:17\nWe wanna understand how biology works. I wanna understand the genetics of this person. I wanna understand the risks they have to different illnesses. My goal is to be able to treat the individual as an individual, understand the mechanisms, and be able to intervene.\n\nSpeaker 1 | 00:17 - 00:34\nWe'll have a bigger impact by getting us in more scientists hands quicker by doing it as open...",
+      "url": "https://www.youtube.com/@NoPriorsPodcast",
+      "source": "podcast",
+      "author": "No Priors",
+      "bio": "",
+      "category": "研究",
+      "emoji": "🎙️",
+      "collected_at": "2026-06-15T08:32:06.077875"
+    },
+    {
+      "title": "Last chance to fill out the annual AI Engineering Survey this weekend and win great Vercel + Notion + AIE tix!\n\nlink bel...",
+      "content": "Last chance to fill out the annual AI Engineering Survey this weekend and win great Vercel + Notion + AIE tix!\n\nlink below \n\nwe had @devinai analyze registered attendee list and output a live chart of the people coming to the conference. it ended up being the single best data driven storytelling i've ever seen on what kind of community we are gathering in two weeks.\n\nsurvey link here!\nhttps://t.co/2oilc5lCDm\n\nno lurking, fill it out pls",
+      "url": "https://x.com/swyx/status/2065909887025168887",
+      "source": "x",
+      "author": "Swyx",
+      "bio": "achieve ambition with intentionality, intensity, integrity & insanity.\n\naffiliations:\n- @dxtipshq \n- @cognition\n- @temporalio\n- @aidotengineer\n- @latentspacepod",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.077935"
+    },
+    {
+      "title": "@benthompson @digg https://t.co/fRodZJjXjN",
+      "content": "@benthompson @digg https://t.co/fRodZJjXjN",
+      "url": "https://x.com/swyx/status/2065886536768667769",
+      "source": "x",
+      "author": "Swyx",
+      "bio": "achieve ambition with intentionality, intensity, integrity & insanity.\n\naffiliations:\n- @dxtipshq \n- @cognition\n- @temporalio\n- @aidotengineer\n- @latentspacepod",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.077952"
+    },
+    {
+      "title": "Hi, I'm Tibo and I just discovered Codex. AMA",
+      "content": "Hi, I'm Tibo and I just discovered Codex. AMA",
+      "url": "https://x.com/thsottiaux/status/2066022651760721931",
+      "source": "x",
+      "author": "Thibault Sottiaux",
+      "bio": "Codex & ChatGPT @OpenAI",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.077965"
+    },
+    {
+      "title": "YOLO https://t.co/nkv0dtIkBC",
+      "content": "YOLO https://t.co/nkv0dtIkBC",
+      "url": "https://x.com/petergyang/status/2066034464120345075",
+      "source": "x",
+      "author": "Peter Yang",
+      "bio": "Practical AI tutorials and interviews to help busy people become AI builders | Join 150K+ readers at https://t.co/XYKTmGVH14",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.077979"
+    },
+    {
+      "title": "We need more amazing martial arts movies (and I need 10% of my feed to be about martial arts, anime, and games 😅). Go wa...",
+      "content": "We need more amazing martial arts movies (and I need 10% of my feed to be about martial arts, anime, and games 😅). Go watch The Furious it's amazing. https://t.co/r89WZPluUr",
+      "url": "https://x.com/petergyang/status/2065973599119536181",
+      "source": "x",
+      "author": "Peter Yang",
+      "bio": "Practical AI tutorials and interviews to help busy people become AI builders | Join 150K+ readers at https://t.co/XYKTmGVH14",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078008"
+    },
+    {
+      "title": "Hey @peer_rich this is happening to me too and feels like a big security exploit. \n\nI have no idea how \"Nora\" booked a m...",
+      "content": "Hey @peer_rich this is happening to me too and feels like a big security exploit. \n\nI have no idea how \"Nora\" booked a meeting with me.\n\nCan you fix this?\n\ncc @calcom, @dfordp11 https://t.co/SyooohQvA0",
+      "url": "https://x.com/petergyang/status/2065841885936316797",
+      "source": "x",
+      "author": "Peter Yang",
+      "bio": "Practical AI tutorials and interviews to help busy people become AI builders | Join 150K+ readers at https://t.co/XYKTmGVH14",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078023"
+    },
+    {
+      "title": "Imagine a piece of software so powerful it completely disables the operations of tech companies, freezing progress and r...",
+      "content": "Imagine a piece of software so powerful it completely disables the operations of tech companies, freezing progress and rendering them worthless. Such damaging capabilities must be controlled and stopped. \n\nImport restrictions on Jira. Now.",
+      "url": "https://x.com/thenanyu/status/2065953400395555255",
+      "source": "x",
+      "author": "Nan Yu",
+      "bio": "head of product @linear",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078040"
+    },
+    {
+      "title": "Having been through many frontier model launch reviews, I have empathy for everyone involved.\n\nLaunching an LLM isn't li...",
+      "content": "Having been through many frontier model launch reviews, I have empathy for everyone involved.\n\nLaunching an LLM isn't like shipping traditional software - you're making a decision about a black box with effectively infinite use cases and infinite failure modes.\n\nThe tradeoffs are hard - every increase in capability expands the space of both valuable use cases and potential misuse.\n\nAs a lab, you build extensive evals, you red-team, you iterate on the model. You debate tradeoffs across candidate checkpoints before choosing the best one to launch.\n\nThen early-access partners still uncover behaviors you didn't anticipate.\n\nYou can never be 100% certain you've understood a frontier model. You focus on reducing the uncertainty enough to launch.\n\nAs frontier models become smarter across the industry, that decision will get harder - for labs and regulators.",
+      "url": "https://x.com/realmadhuguru/status/2065911676000752122",
+      "source": "x",
+      "author": "Madhu Guru",
+      "bio": "Prev: Product Leader at Google - Gemini, Veo, Nano Banana.",
+      "category": "产品",
+      "emoji": "🚀",
+      "collected_at": "2026-06-15T08:32:06.078047"
+    },
+    {
+      "title": "Feels like we’re getting psyoped. The end-game here is something bigger. https://t.co/4ye6B0RyBH",
+      "content": "Feels like we’re getting psyoped. The end-game here is something bigger. https://t.co/4ye6B0RyBH",
+      "url": "https://x.com/amasad/status/2065838585358745653",
+      "source": "x",
+      "author": "Amjad Masad",
+      "bio": "ceo @replit. civilizationist",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078063"
+    },
+    {
+      "title": "If you don’t love her at her foggiest, you don’t deserve at her sunniest https://t.co/emfuSvU6nF",
+      "content": "If you don’t love her at her foggiest, you don’t deserve at her sunniest https://t.co/emfuSvU6nF",
+      "url": "https://x.com/rauchg/status/2065856253428179357",
+      "source": "x",
+      "author": "Guillermo Rauch",
+      "bio": "@vercel CEO",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078077"
+    },
+    {
+      "title": "The layer that can route to the best AI model for the particular job is going to increase in value substantially. There ...",
+      "content": "The layer that can route to the best AI model for the particular job is going to increase in value substantially. There are at least 3 big reasons: \n\n* Cost optimization: there are plenty of use cases where you need frontier intelligence for some tasks and something far cheaper for others. Even in the same task you may use frontier intelligence for planning and review of the work, but an OSS or cheaper model for the bulk of the workload. This is going to be standard across large buckets of work going forward. \n\n* Capability maximization: despite the bitter lesson and models generally getting better in the same direction, there are still lots of differences between models. Some are better at tool use, others better at coding, and others again better at certain domains of knowledge work. The ability to route between these at different times is a huge advantage.\n\n* Risk mitigation: while the Fable situation is somewhat of a black swan, it’s possible we’re heading toward a regulatory environment where governments may restrict models at different times based on their approval mechanisms or new things they discover. This means you’re going to want flexibility in being able to deploy workloads across different providers as a form of risk mitigation.\n\nUltimately, it’s going to increasingly be a a strategic advantage for the applied AI layer that they can effectively route between models. Will be very interesting to see how this evolves.",
+      "url": "https://x.com/levie/status/2065989559905812973",
+      "source": "x",
+      "author": "Aaron Levie",
+      "bio": "ceo @box - your business lives in content. unleash it with AI",
+      "category": "产品",
+      "emoji": "🚀",
+      "collected_at": "2026-06-15T08:32:06.078105"
+    },
+    {
+      "title": "Everyone thinks this is some kind of 4D chess or conspiracy. But it’s quite standard to try and jailbreak AI models, and...",
+      "content": "Everyone thinks this is some kind of 4D chess or conspiracy. But it’s quite standard to try and jailbreak AI models, and by definition they would share that research with the government given that’s whole point. I don’t think Amazon assumed this would be the next move. https://t.co/DizjwNcaLG",
+      "url": "https://x.com/levie/status/2065964446489710939",
+      "source": "x",
+      "author": "Aaron Levie",
+      "bio": "ceo @box - your business lives in content. unleash it with AI",
+      "category": "研究",
+      "emoji": "🔬",
+      "collected_at": "2026-06-15T08:32:06.078122"
+    },
+    {
+      "title": "This whole Fable export control situation is actually net positive to regulation discourse. It’s an early peek into what...",
+      "content": "This whole Fable export control situation is actually net positive to regulation discourse. It’s an early peek into what AI regulation would end up looking like at scale when enacted at the model layer instead of the specific application of the AI.\n\nThe government would have sole discretion over when a model can be released to the to public, based on a bunch of factors that they inherently control. \n\nIn this case, based on the available reporting, the risk is that the model can be jailbroken to deliver increased cyber exploit capabilities. The issue is that actually you want models to be able to have those capabilities on the defense side of cyber as well, and for all intents and purposes, by Anthropic’s own response, you can execute these capabilities today in other models. \n\nSo thus the whole challenge will be that you’re debating with the government, over months and months, with every model release, what these models are actually capable of and what their risks are. Inherently, there’s not only a lot of subjectivity in determining those risks, but there’s also many other factors that go into the risks being practical in the first place.\n\nThe net result is that we would end up with backlog of AI releases, progress in the market inherently would dramatically slow down, and AI would start to look more like any other sclerotic industry. If this paradigm had existed 3 years ago at the start of the current AI wave, we’d likely currently be stuck on GPT-4 level intelligence at this point.\n\nThis is why, wherever possible, we should be regulating the applied use of AI. We should continue to study and enforce the dangerous use of AI in cyber attacks, financial services risks, fraud, biowarfare, and other spaces. AI safety is incredibly important, but slowing down progress this early in the development of AI I suspect is net harmful.",
+      "url": "https://x.com/levie/status/2065842361834651996",
+      "source": "x",
+      "author": "Aaron Levie",
+      "bio": "ceo @box - your business lives in content. unleash it with AI",
+      "category": "产品",
+      "emoji": "🚀",
+      "collected_at": "2026-06-15T08:32:06.078146"
+    },
+    {
+      "title": "In AI most people are still trying to use old maps on a new territory. \n\nThrow the maps away. It's time to draw new ones...",
+      "content": "In AI most people are still trying to use old maps on a new territory. \n\nThrow the maps away. It's time to draw new ones. The only way you can do it is walking the land.",
+      "url": "https://x.com/garrytan/status/2065877443874038203",
+      "source": "x",
+      "author": "Garry Tan",
+      "bio": "President & CEO @ycombinator —Founder @garryslist—Creator of GStack & GBrain—designer/engineer who helps founders—SF Dem accelerating the boom loop",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078160"
+    },
+    {
+      "title": "I wish the significance of the model came from more people actually using it and coming to their own conclusions\n\nBut ye...",
+      "content": "I wish the significance of the model came from more people actually using it and coming to their own conclusions\n\nBut yes most people in the world learn about it through signifiers and not through interacting with that which is signified https://t.co/TcbmeHuXGQ",
+      "url": "https://x.com/garrytan/status/2065791421362352476",
+      "source": "x",
+      "author": "Garry Tan",
+      "bio": "President & CEO @ycombinator —Founder @garryslist—Creator of GStack & GBrain—designer/engineer who helps founders—SF Dem accelerating the boom loop",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078176"
+    },
+    {
+      "title": "Great essay on taste and how to cultivate it\n\nTaste is not just personal preference; good taste requires mastery and exp...",
+      "content": "Great essay on taste and how to cultivate it\n\nTaste is not just personal preference; good taste requires mastery and experience https://t.co/uuxFF7sU58",
+      "url": "https://x.com/zarazhangrui/status/2066036778713362747",
+      "source": "x",
+      "author": "Zara Zhang",
+      "bio": "Builder. Dangerously skips permissions. Harvard’17. GitHub: https://t.co/KCuEajezlL YouTube: https://t.co/8xzbGWtf6w",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078190"
+    },
+    {
+      "title": "Not sure which founder needs to hear this..\n\nbut paid partnerships and boosting “views” on X are now negative signal in ...",
+      "content": "Not sure which founder needs to hear this..\n\nbut paid partnerships and boosting “views” on X are now negative signal in all VC group chats.\n\nI’m hoping this comes to the inflating ARR trend soon, but that might still take another cycle.",
+      "url": "https://x.com/nikunj/status/2065889759906644146",
+      "source": "x",
+      "author": "Nikunj Kothari",
+      "bio": "partner @fpvventures - investing in seed/A. previous: early hire @meter, @opendoor, @atlassian & others. love @shimoleejhaveri + 👦👧",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078209"
+    },
+    {
+      "title": "Obligatory - if you are the rare application startup with a live product that is in the decisions and dollars path, I’d ...",
+      "content": "Obligatory - if you are the rare application startup with a live product that is in the decisions and dollars path, I’d love to chat 👋",
+      "url": "https://x.com/nikunj/status/2065832948709122120",
+      "source": "x",
+      "author": "Nikunj Kothari",
+      "bio": "partner @fpvventures - investing in seed/A. previous: early hire @meter, @opendoor, @atlassian & others. love @shimoleejhaveri + 👦👧",
+      "category": "产品",
+      "emoji": "🚀",
+      "collected_at": "2026-06-15T08:32:06.078218"
+    },
+    {
+      "title": "This shortage of chips is getting out of hand. https://t.co/vZS92xB1Lv",
+      "content": "This shortage of chips is getting out of hand. https://t.co/vZS92xB1Lv",
+      "url": "https://x.com/steipete/status/2065998839467933862",
+      "source": "x",
+      "author": "Peter Steinberger",
+      "bio": "Polyagentmorous ClawFather. Came back from retirement to mess with AI and help a lobster take over the world.\n@OpenClaw🦞 + @OpenAI",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078229"
+    },
+    {
+      "title": "Got a PayPal verification text and thought I been hacked, but it was just codex signing up for a web service it needed.",
+      "content": "Got a PayPal verification text and thought I been hacked, but it was just codex signing up for a web service it needed.",
+      "url": "https://x.com/steipete/status/2065997212015067508",
+      "source": "x",
+      "author": "Peter Steinberger",
+      "bio": "Polyagentmorous ClawFather. Came back from retirement to mess with AI and help a lobster take over the world.\n@OpenClaw🦞 + @OpenAI",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078241"
+    },
+    {
+      "title": "dario at the wellness retreat when they told him hegseth was on the phone https://t.co/UgwQA8h7fg",
+      "content": "dario at the wellness retreat when they told him hegseth was on the phone https://t.co/UgwQA8h7fg",
+      "url": "https://x.com/danshipper/status/2065975981039649058",
+      "source": "x",
+      "author": "Dan Shipper",
+      "bio": "ceo @every | the only subscription you need to stay at the edge of AI",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078252"
+    },
+    {
+      "title": "before and after fable ban:\n\nmy claude app vs. codex app usage https://t.co/ddBRm7bp21",
+      "content": "before and after fable ban:\n\nmy claude app vs. codex app usage https://t.co/ddBRm7bp21",
+      "url": "https://x.com/danshipper/status/2065856703397278060",
+      "source": "x",
+      "author": "Dan Shipper",
+      "bio": "ceo @every | the only subscription you need to stay at the edge of AI",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078263"
+    },
+    {
+      "title": "the last thing you see before andy jassy gets your model banned by the usg https://t.co/dz9LHpbcOn https://t.co/1y33OySA...",
+      "content": "the last thing you see before andy jassy gets your model banned by the usg https://t.co/dz9LHpbcOn https://t.co/1y33OySAEH",
+      "url": "https://x.com/danshipper/status/2065843763327738153",
+      "source": "x",
+      "author": "Dan Shipper",
+      "bio": "ceo @every | the only subscription you need to stay at the edge of AI",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078279"
+    },
+    {
+      "title": "I have been thinking about this photo a lot.\n\nIt's a beautiful testament to human civilization and our ability to reach ...",
+      "content": "I have been thinking about this photo a lot.\n\nIt's a beautiful testament to human civilization and our ability to reach for the stars.\n\nBut the thing that I can't get over is that a *human being* took this photo. From a tin cylinder flying on the other side of the moon. \n\nA machine could have taken it and it would have still been cool. But man was there. And that makes it so much more evocative.",
+      "url": "https://x.com/adityaag/status/2065990670184247341",
+      "source": "x",
+      "author": "Aditya Agarwal",
+      "bio": "General Partner @SouthPkCommons, Co-Founder @Bevel_Health | Ex: Early Eng @facebook, CTO @Dropbox, Board @Flipkart | Optimist, Builder, Dad",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078298"
+    },
+    {
+      "title": "Watching Brazil play Morocco at 30K feet using Starlink is a visceral reminder of SpaceX.",
+      "content": "Watching Brazil play Morocco at 30K feet using Starlink is a visceral reminder of SpaceX.",
+      "url": "https://x.com/adityaag/status/2065948194723520709",
+      "source": "x",
+      "author": "Aditya Agarwal",
+      "bio": "General Partner @SouthPkCommons, Co-Founder @Bevel_Health | Ex: Early Eng @facebook, CTO @Dropbox, Board @Flipkart | Optimist, Builder, Dad",
+      "category": "行业",
+      "emoji": "📊",
+      "collected_at": "2026-06-15T08:32:06.078309"
+    }
+  ]
+}

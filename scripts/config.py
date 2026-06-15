@@ -39,9 +39,9 @@ def get_config() -> dict:
 
     return {
         # Account
-        "account_name": file_cfg.get("account_name", "AI 每日 10 分钟"),
+        "account_name": file_cfg.get("account_name", "每天 10 分钟，AI 从看到用"),
         "account_type": file_cfg.get("account_type", "subscription"),
-        "author": file_cfg.get("author", "AI 每日 10 分钟"),
+        "author": file_cfg.get("author", "每天 10 分钟，AI 从看到用"),
         # Content rules
         "target_word_count": file_cfg.get(
             "target_word_count", {"min": 800, "max": 1000}

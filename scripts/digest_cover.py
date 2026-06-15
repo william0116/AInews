@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/Users/william/newscraft/.venv/bin/python
 """digest_cover.py — 每日AI速递固定风格封面图生成
 
 两步流程：
@@ -87,16 +87,121 @@ AI_STUDIO_BASE_URL = "https://aistudio.baidu.com/llm/lmapi/v3"
 DEFAULT_MODEL = "ernie-image-turbo"
 IMAGE_SIZE = "1024x1024"
 
-# 固定背景 prompt（明亮科技风，速递文章统一使用）
-BG_PROMPT = (
-    "Bright and clean tech illustration, light gradient background from #e8f4fd to #f0f0ff, "
-    "subtle geometric patterns, floating circuit nodes with soft glow, "
-    "abstract data flow lines in light blue and lavender, "
-    "white space for text overlay area in upper half, "
-    "minimalist professional design, modern AI newsletter aesthetic, "
-    "no text, no letters, no characters, no words, "
-    "1:1 aspect ratio, high quality digital art"
-)
+# ── 分类颜色主题（背景/渐变/点缀色）──────────────────────────────
+
+CATEGORY_THEMES = {
+    "产品": {
+        "palette": [(0, 120, 255), (60, 180, 255), (135, 206, 250)],  # 科技蓝系
+        "accent": (0, 120, 255),
+        "vibe": "product launch, futuristic device, sleek interface, tech innovation",
+    },
+    "模型": {
+        "palette": [(138, 43, 226), (75, 0, 130), (186, 85, 211)],  # 紫色系
+        "accent": (138, 43, 226),
+        "vibe": "neural network visualization, brain-like patterns, glowing nodes, deep learning",
+    },
+    "研究": {
+        "palette": [(34, 139, 34), (46, 139, 87), (144, 238, 144)],  # 绿色系
+        "accent": (34, 139, 34),
+        "vibe": "research lab, molecule structures, academic diagrams, scientific equipment",
+    },
+    "行业": {
+        "palette": [(255, 140, 0), (255, 69, 0), (255, 200, 50)],  # 橙红系
+        "accent": (255, 140, 0),
+        "vibe": "business growth chart, market analysis, financial data flow, global network",
+    },
+    "开源": {
+        "palette": [(0, 0, 139), (30, 144, 255), (100, 149, 237)],  # 深蓝系
+        "accent": (0, 0, 139),
+        "vibe": "open source code, GitHub contribution graph, collaborative network, community",
+    },
+    "硬件": {
+        "palette": [(0, 191, 255), (0, 206, 209), (72, 209, 204)],  # 青色系
+        "accent": (0, 191, 255),
+        "vibe": "silicon chip, GPU circuits, semiconductor, server rack, quantum computing",
+    },
+    "机器人": {
+        "palette": [(220, 20, 60), (178, 34, 34), (255, 99, 71)],  # 红色系
+        "accent": (220, 20, 60),
+        "vibe": "humanoid robot, mechanical arm, autonomous vehicle, AI agent interaction",
+    },
+}
+DEFAULT_THEME = {
+    "palette": [(74, 144, 217), (155, 89, 182), (135, 206, 250)],  # 蓝紫渐变
+    "accent": (74, 144, 217),
+    "vibe": "futuristic technology, abstract AI art, digital transformation, modern innovation",
+}
+
+# ── 动态背景 Prompt ──────────────────────────────────────────────
+
+def _hex_color(rgb: tuple) -> str:
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
+
+def build_bg_prompt(topics_data: dict) -> str:
+    """根据话题分类构建动态背景 prompt。"""
+    # 取主要分类
+    cat_counts = topics_data.get("cat_counts", {})
+    if cat_counts:
+        dominant_cat = max(cat_counts, key=lambda c: cat_counts[c])
+    else:
+        dominant_cat = "行业"
+
+    theme = CATEGORY_THEMES.get(dominant_cat, DEFAULT_THEME)
+    palette = theme["palette"]
+    vibe = theme["vibe"]
+
+    # 构建颜色描述
+    c1 = _hex_color(palette[0])
+    c2 = _hex_color(palette[1])
+    c3 = _hex_color(palette[2] if len(palette) > 2 else palette[1])
+
+    # 取头条关键词强化 prompt
+    top1 = topics_data.get("top1") or {}
+    headline_text = top1.get("title", "") or top1.get("content", "")[:80]
+    # 提取关键词
+    headline_keywords = []
+    important_kw = ["GPT", "Claude", "Gemini", "Llama", "Agent", "AI", "LLM", "Robot", "AGI", "Sora", "Grok", "OpenAI", "Anthropic", "Google", "Meta", "Tesla", "NVIDIA"]
+    for kw in important_kw:
+        if kw.lower() in headline_text.lower():
+            headline_keywords.append(kw)
+
+    keyword_str = ""
+    if headline_keywords:
+        keyword_str = f"with subtle references to {', '.join(headline_keywords[:3])}, "
+
+    prompt = (
+        f"Abstract futuristic technology illustration, light gradient background from {c1} to {c2}, "
+        f"floating geometric shapes and soft glowing particles, {keyword_str}"
+        f"{vibe}, "
+        f"subtle accent elements in {c3}, "
+        f"white space for text overlay area in upper half, "
+        f"minimalist professional design, modern AI newsletter aesthetic, "
+        f"no text, no letters, no characters, no words, "
+        f"1:1 aspect ratio, high quality digital art"
+    )
+    return prompt
+
+def build_color_palette(topics_data: dict) -> dict:
+    """根据话题分类构建动态配色。"""
+    cat_counts = topics_data.get("cat_counts", {})
+    if cat_counts:
+        dominant_cat = max(cat_counts, key=lambda c: cat_counts[c])
+    else:
+        dominant_cat = "行业"
+
+    theme = CATEGORY_THEMES.get(dominant_cat, DEFAULT_THEME)
+    palette = theme["palette"]
+
+    # 背景色取 palette[0] 浅色版本
+    bg_base = palette[0]
+    bg_light = tuple(min(255, int(c * 0.15 + 220)) for c in bg_base)
+
+    return {
+        "divider_start": palette[0],
+        "divider_end": palette[1] if len(palette) > 1 else palette[0],
+        "accent": theme["accent"],
+        "bg_light": bg_light,
+    }
 
 # 分类 emoji 和中文名（与 daily_digest.py 一致）
 CATEGORY_INFO = {
@@ -189,47 +294,97 @@ def load_topics(topics_path: str) -> dict:
     }
 
 
-def build_digest_bg_prompt() -> str:
-    """返回固定的速递背景 prompt。"""
-    return BG_PROMPT
+def build_digest_bg_prompt(topics_data: dict) -> str:
+    """返回动态背景 prompt（基于主要分类）。"""
+    return build_bg_prompt(topics_data)
 
 
-def generate_bg_image(prompt: str) -> bytes:
-    """调用 ERNIE-image API 生成背景图，返回 PNG 字节。"""
+def generate_fallback_bg(colors: dict) -> Image.Image:
+    """使用 Pillow 生成渐变背景图（当 ERNIE-image 不可用时 fallback）。"""
+    w, h = COVER_SIZE, COVER_SIZE
+    img = Image.new("RGBA", (w, h), (255, 255, 255, 255))
+    draw = ImageDraw.Draw(img)
+
+    start = colors.get("divider_start", COLOR_DIVIDER_START)
+    end = colors.get("divider_end", COLOR_DIVIDER_END)
+
+    # 径向渐变：从中心亮点向外扩散
+    for r in range(w // 2, 0, -1):
+        ratio = r / (w // 2)
+        cr = int(start[0] * ratio + 255 * (1 - ratio))
+        cg = int(start[1] * ratio + 255 * (1 - ratio))
+        cb = int(start[2] * ratio + 255 * (1 - ratio))
+        alpha = int(220 * (1 - ratio * 0.5))
+        draw.ellipse(
+            [(w // 2 - r, h // 2 - r), (w // 2 + r, h // 2 + r)],
+            fill=(cr, cg, cb, alpha)
+        )
+
+    # 底部渐变色块（行业感）
+    for y in range(h // 2, h):
+        ratio = (y - h // 2) / (h // 2)
+        yr = int(240 * (1 - ratio) + end[0] * ratio)
+        yg = int(245 * (1 - ratio) + end[1] * ratio)
+        yb = int(255 * (1 - ratio) + end[2] * ratio)
+        draw.line([(0, y), (w, y)], fill=(yr, yg, yb, 255))
+
+    # 添加一些科技感圆点
+    import random
+    random.seed(42)  # 固定种子，保证每次相同
+    for _ in range(80):
+        x = random.randint(0, w)
+        y = random.randint(0, h)
+        r = random.randint(1, 3)
+        alpha = random.randint(30, 100)
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, alpha))
+
+    return img
+
+
+def generate_bg_image(prompt: str, colors: dict = None) -> bytes:
+    """调用 ERNIE-image API 生成背景图，失败时 fallback 到 Pillow 渐变背景。"""
     try:
         from openai import OpenAI
     except ImportError:
-        print("❌ 缺少依赖: pip install openai", file=sys.stderr)
-        sys.exit(1)
+        print("⚠️ 缺少 openai 库，fallback 到渐变背景", file=sys.stderr)
+        return _bg_to_bytes(generate_fallback_bg(colors or {}))
 
     api_key = os.environ.get("AI_STUDIO_API_KEY", "")
     if not api_key:
-        print("❌ AI_STUDIO_API_KEY 未设置，无法生成背景图", file=sys.stderr)
-        print("   请提供 --base-image 或设置 AI_STUDIO_API_KEY", file=sys.stderr)
-        sys.exit(1)
+        print("⚠️ AI_STUDIO_API_KEY 未设置，fallback 到渐变背景", file=sys.stderr)
+        return _bg_to_bytes(generate_fallback_bg(colors or {}))
 
-    client = OpenAI(api_key=api_key, base_url=AI_STUDIO_BASE_URL)
-    print(f"🎨 生成速递封面背景...", file=sys.stderr)
-    print(f"  Prompt: {prompt[:80]}...", file=sys.stderr)
+    try:
+        client = OpenAI(api_key=api_key, base_url=AI_STUDIO_BASE_URL)
+        print(f"🎨 生成速递封面背景（ERNIE-image）...", file=sys.stderr)
 
-    resp = client.images.generate(
-        model=DEFAULT_MODEL,
-        prompt=prompt,
-        n=1,
-        response_format="b64_json",
-        size=IMAGE_SIZE,
-        extra_body={
-            "use_pe": True,
-            "num_inference_steps": 8,
-            "guidance_scale": 1.0,
-        },
-    )
-    return base64.b64decode(resp.data[0].b64_json)
+        resp = client.images.generate(
+            model=DEFAULT_MODEL,
+            prompt=prompt,
+            n=1,
+            response_format="b64_json",
+            size=IMAGE_SIZE,
+            extra_body={
+                "use_pe": True,
+                "num_inference_steps": 8,
+                "guidance_scale": 1.0,
+            },
+        )
+        return base64.b64decode(resp.data[0].b64_json)
+    except Exception as e:
+        print(f"⚠️ ERNIE-image API 调用失败（{e}），fallback 到渐变背景", file=sys.stderr)
+        return _bg_to_bytes(generate_fallback_bg(colors or {}))
 
 
-def _get_cached_bg_path(cache_dir: str) -> Path:
-    """返回速递封面缓存背景图路径（固定一张，不按分类）。"""
-    return Path(cache_dir) / "bg_digest.png"
+def _bg_to_bytes(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _get_cached_bg_path(cache_dir: str, dominant_cat: str) -> Path:
+    """返回速递封面缓存背景图路径（按主分类区分缓存）。"""
+    return Path(cache_dir) / f"bg_digest_{dominant_cat}.png"
 
 
 def _is_cache_valid(path: Path, max_age_days: int) -> bool:
@@ -240,7 +395,7 @@ def _is_cache_valid(path: Path, max_age_days: int) -> bool:
     return age_seconds < max_age_days * 86400
 
 
-def render_cover_text(base_image: Image.Image, topics_data: dict, date_str: str) -> Image.Image:
+def render_cover_text(base_image: Image.Image, topics_data: dict, date_str: str, colors: dict = None) -> Image.Image:
     """在背景图上叠加文字层。
 
     布局（从上到下）：
@@ -283,22 +438,29 @@ def render_cover_text(base_image: Image.Image, topics_data: dict, date_str: str)
     draw.text((margin_left, y_cursor), "每日AI速递", fill=COLOR_TITLE_CN, font=font_title)
     y_cursor += 72
 
+    # 动态渐变色（传入则使用，否则默认）
+    div_start = colors.get("divider_start", COLOR_DIVIDER_START) if colors else COLOR_DIVIDER_START
+    div_end = colors.get("divider_end", COLOR_DIVIDER_END) if colors else COLOR_DIVIDER_END
+
     # ── 渐变分隔线 ──
     line_y = y_cursor
     line_w = w - margin_left * 2
     for x in range(line_w):
         ratio = x / line_w
-        r = int(COLOR_DIVIDER_START[0] + (COLOR_DIVIDER_END[0] - COLOR_DIVIDER_START[0]) * ratio)
-        g = int(COLOR_DIVIDER_START[1] + (COLOR_DIVIDER_END[1] - COLOR_DIVIDER_START[1]) * ratio)
-        b = int(COLOR_DIVIDER_START[2] + (COLOR_DIVIDER_END[2] - COLOR_DIVIDER_START[2]) * ratio)
+        r = int(div_start[0] + (div_end[0] - div_start[0]) * ratio)
+        g = int(div_start[1] + (div_end[1] - div_start[1]) * ratio)
+        b = int(div_start[2] + (div_end[2] - div_start[2]) * ratio)
         draw.line([(margin_left + x, line_y), (margin_left + x, line_y + 3)], fill=(r, g, b, 255))
     y_cursor += 24
 
     # ── Top 3 头条（透明度渐变）──
-    # PIL draw.text 的 RGBA alpha 效果不明显，直接将前景色向背景色混合
-    # 背景近似 (240, 245, 255)，alpha 100%/70%/40% → 预混合 RGB
+    # 背景近似色（从动态配色中获取）
+    if colors:
+        bg_approx = colors.get("bg_light", (240, 245, 255))
+    else:
+        bg_approx = (240, 245, 255)
+
     topics = topics_data.get("topics", [])[:3]
-    bg_approx = (240, 245, 255)
     headline_alphas = [1.0, 0.7, 0.4]
     for i, topic in enumerate(topics):
         title = topic.get("title", "")
@@ -320,7 +482,7 @@ def render_cover_text(base_image: Image.Image, topics_data: dict, date_str: str)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="每日AI速递固定风格封面图生成")
+    parser = argparse.ArgumentParser(description="每日AI速递封面图生成（动态配色）")
     parser.add_argument("--topics", required=True, help="01_topics.json 文件路径")
     parser.add_argument("--output", default=None, help="输出封面图路径（--prompt-only 时可省略）")
     parser.add_argument("--base-image", default=None, help="已有背景图路径（跳过 ERNIE-image 生成）")
@@ -329,8 +491,8 @@ def main():
     parser.add_argument("--save-base", default=None, help="保存背景图到指定路径（用于调试）")
     parser.add_argument("--cache-dir", default=os.path.expanduser("~/.autopub_backgrounds"),
                         help="背景图缓存目录（默认 ~/.autopub_backgrounds/）")
-    parser.add_argument("--cache-days", type=int, default=30,
-                        help="缓存过期天数（默认 30，设为 0 则每次重新生成）")
+    parser.add_argument("--cache-days", type=int, default=7,
+                        help="缓存过期天数（默认 7，按主分类独立缓存）")
     parser.add_argument("--force-regen", action="store_true",
                         help="强制重新生成背景图，忽略缓存")
     args = parser.parse_args()
@@ -350,8 +512,11 @@ def main():
     )
     print(f"   分类: {cat_summary}", file=sys.stderr)
 
-    # 构建背景 prompt
-    bg_prompt = build_digest_bg_prompt()
+    # 构建背景 prompt + 配色
+    bg_prompt = build_digest_bg_prompt(topics_data)
+    colors = build_color_palette(topics_data)
+    cat_counts = topics_data.get("cat_counts", {})
+    dominant_cat = max(cat_counts, key=lambda c: cat_counts[c]) if cat_counts else "行业"
 
     if args.prompt_only:
         print(bg_prompt)
@@ -369,9 +534,9 @@ def main():
             print(f"  调整尺寸: {base_img.size} → {COVER_SIZE}x{COVER_SIZE}", file=sys.stderr)
             base_img = base_img.resize((COVER_SIZE, COVER_SIZE), Image.LANCZOS)
     else:
-        # 2) 检查缓存
+        # 2) 检查缓存（按主分类缓存）
         cache_dir = Path(args.cache_dir)
-        cache_path = _get_cached_bg_path(str(cache_dir))
+        cache_path = _get_cached_bg_path(str(cache_dir), dominant_cat)
         cache_days = args.cache_days
 
         if not args.force_regen and cache_days > 0 and _is_cache_valid(cache_path, cache_days):
@@ -384,8 +549,8 @@ def main():
             reason = "强制重新生成" if args.force_regen else (
                 "缓存过期" if cache_path.exists() else "无缓存"
             )
-            print(f"🎨 {reason}，调用 ERNIE-image 生成背景...", file=sys.stderr)
-            bg_bytes = generate_bg_image(bg_prompt)
+            print(f"🎨 {reason}，生成背景...", file=sys.stderr)
+            bg_bytes = generate_bg_image(bg_prompt, colors=colors)
             base_img = Image.open(io.BytesIO(bg_bytes)).convert("RGBA")
             print(f"  ✅ 背景图已生成 ({len(bg_bytes)} bytes)", file=sys.stderr)
 
@@ -402,7 +567,7 @@ def main():
 
     # 叠加文字层
     print("✏️  叠加文字层...", file=sys.stderr)
-    final_img = render_cover_text(base_img, topics_data, date_str)
+    final_img = render_cover_text(base_img, topics_data, date_str, colors=colors)
 
     # 输出
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)

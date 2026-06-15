@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/Users/william/newscraft/.venv/bin/python
 """topic_parse.py — 解析、排名、去重多源热点话题
 
 用法:

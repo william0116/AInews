@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/Users/william/newscraft/.venv/bin/python
 """wechat_draft.py — 创建微信公众号草稿
 
 用法:
@@ -518,7 +518,7 @@ def extract_title(md: str) -> str:
     for line in md.split("\n"):
         if line.startswith("# ") and not line.startswith("## "):
             return line[2:].strip()
-    return "AI 每日 10 分钟"
+    return "每天 10 分钟，AI 从看到用"
 
 
 def extract_digest(md: str) -> str:
@@ -684,6 +684,37 @@ def _get_or_upload_qr_url(access_token: str) -> str | None:
     return None
 
 
+# CTA 结语（与 Markdown 正文末尾的结语完全一致，防止 Markdown → HTML 转换时重复出现）
+_CTA_LINES = [
+    "恭喜你完成今日份的 AI 进化！里程碑已达成：🚩",
+    "别忘了顺手解锁 \"点赞+在看+转发\" 隐藏成就。",
+    "记得点亮 星标，防止由于算法调皮导致咱们\"走散\"。",
+    "撤了，明天同一时间见！👋",
+]
+_CTA_TEXT = "\n".join(_CTA_LINES)
+
+
+def _strip_cta_from_md(md_content: str) -> str:
+    """从 Markdown 正文中移除 CTA 结语块（避免与 _build_follow_footer 重复）"""
+    # 实际 Markdown 末尾格式：每个 CTA 行之间隔一个空行，无前导 ---
+    # 兼容两种写法：星标/星标，星标/星标
+    import re
+
+    # 匹配 CTA 结尾块（支持不同空行间距、标点差异）
+    # 匹配 "恭喜你完成今日份..." 开始的整个 CTA 块到文末
+    patterns = [
+        # 标准格式（双换行分隔）
+        r"\n*恭喜你完成今日份的\s*AI\s*进化[^\n]*\n\n+别忘了顺手解锁[^\n]+\n\n+记得点亮\s*星标[^\n]+\n\n+撤了[^\n]+",
+        # 宽松格式（单换行分隔）
+        r"\n*恭喜你完成今日份的\s*AI\s*进化[^\n]*\n别忘了顺手解锁[^\n]+\n记得点亮\s*星标[^\n]+\n撤了[^\n]+",
+    ]
+    for pattern in patterns:
+        new_content = re.sub(pattern + r"\n*", "\n", md_content, flags=re.DOTALL)
+        if new_content != md_content:
+            return new_content
+    return md_content
+
+
 def _build_follow_footer(qr_url: str | None) -> str:
     """生成文章末尾的合并引导语+关注区块 HTML"""
     qr_html = ""
@@ -744,6 +775,9 @@ def create_draft(
     md_content, table_image_urls = _convert_tables_to_images(md_content, images_dir, access_token)
     image_urls.update(table_image_urls)
 
+    # 2.6 移除 Markdown 末尾的 CTA 结语（避免与 _build_follow_footer 重复）
+    md_content = _strip_cta_from_md(md_content)
+
     # 3. Convert markdown to HTML
     print("📝 转换 Markdown → WeChat HTML...", file=sys.stderr)
     html_content = md_to_wechat_html(md_content, image_urls)
@@ -766,7 +800,7 @@ def create_draft(
 
     article = {
         "title": title,
-        "author": "AI 每日 10 分钟",
+        "author": "AI速递",
         "digest": digest,
         "content": html_content,
         "need_open_comment": 1,
