@@ -16,12 +16,25 @@ import os
 import sys
 import json
 import time
+import re
 import subprocess
+
+
+def strip_think_blocks(text: str) -> str:
+    """移除 reasoning 模型输出中的 <think>...</think> 思考过程块。
+
+    minimax-m2.7、deepseek-reasoner 等 reasoning 模型会把思考过程
+    以 <think> 标签混入 content 字段，必须过滤掉否则会污染文章正文。
+    """
+    cleaned = re.sub(r'<think>.*?</think>', '', text, flags=re.DOTALL)
+    # 清理多余空行（think 块移除后可能留下连续空行）
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+    return cleaned.strip()
 
 # ── 配置 ──────────────────────────────────────────────────────────────────────
 
 DEFAULT_MODEL = "minimax-m2.7"  # 主模型（API 端点接受的模型名）
-FALLBACK_MODEL = "glm"          # 备选模型（名称宽松，API 会路由到 glm-5.1）
+FALLBACK_MODELS = ["qwen", "deepseek-chat", "minimax"]  # 备选模型
 BASE_URL = os.environ.get("SJTU_BASE_URL", "https://models.sjtu.edu.cn/api/v1")
 MAX_TOKENS = 3000
 
@@ -39,9 +52,7 @@ def call_model(model: str, prompt: str, api_key: str, max_tokens: int = MAX_TOKE
     """调用 SJTU API 生成文章，带自动重试和模型切换逻辑。"""
 
     endpoint = f"{BASE_URL}/chat/completions"
-    models_to_try = [model]
-    if model == DEFAULT_MODEL:
-        models_to_try.append(FALLBACK_MODEL)
+    models_to_try = [model] + [m for m in FALLBACK_MODELS if m != model]
 
     for attempt_model in models_to_try:
         payload = json.dumps({
@@ -161,6 +172,109 @@ def fix_duplicate_title(article: str) -> str:
     return article
 
 
+def deduplicate_sections(article: str) -> str:
+    """去除重复的 H2 章节（LLM 退化时常见：总结/参考资料无限循环）。
+
+    策略：
+    1. 按 H2 (## ) 分割文章为若干段落
+    2. 相同标题的段落只保留第一次出现
+    3. 语义重复的段落也合并（如"延伸阅读"和"参考资料"内容相同时只保留前者）
+    4. 截断到第一个重复出现的位置（避免尾部无限循环垃圾）
+    """
+    import re
+
+    lines = article.split('\n')
+    sections = []  # list of (heading, lines)
+    current_heading = None
+    current_lines = []
+
+    for line in lines:
+        if line.startswith('## '):
+            # 保存上一个 section
+            sections.append((current_heading, current_lines))
+            current_heading = line.strip()
+            current_lines = [line]
+        else:
+            current_lines.append(line)
+
+    # 保存最后一个 section
+    sections.append((current_heading, current_lines))
+
+    # 语义重复组：同一组内只保留第一个
+    SEMANTIC_GROUPS = [
+        {"延伸阅读", "参考资料", "参考链接", "参考来源"},
+        {"总结", "结语", "写在最后", "写在末尾"},
+    ]
+
+    # 黑名单：模板中没有的 H2 章节，LLM 画蛇添足，无条件移除
+    # 每个话题已有 💡 深度解读，不需要独立的汇总章节
+    BLACKLIST = {"深度解读", "深度分析", "综合分析", "行动建议"}
+
+    def _norm(heading: str) -> str:
+        """规范化 heading 用于比较（去掉 ## 前缀、emoji 和空格）。"""
+        h = re.sub(r'^##\s*', '', heading)
+        h = re.sub(r'[🚀🧠🔬📊🔓⚡🤖📚🎯✨💡🔥⭐️]', '', h)
+        return h.strip()
+
+    def _semantic_key(heading: str) -> str | None:
+        """返回语义组标识，不属于任何组返回 None。"""
+        norm = _norm(heading)
+        for group in SEMANTIC_GROUPS:
+            if norm in group:
+                return frozenset(group)
+        return None
+
+    # 去重：相同 heading 只保留第一次出现；语义重复组也只保留第一个
+    seen_headings = set()
+    seen_semantic_groups = set()
+    deduped = []
+    truncated = False
+
+    for heading, sec_lines in sections:
+        if heading is None:
+            # 文章开头（H1 之前的内容），直接保留
+            deduped.extend(sec_lines)
+            continue
+
+        norm = _norm(heading)
+
+        # 1. 黑名单 → 无条件移除（LLM 自己加的模板外章节）
+        if norm in BLACKLIST:
+            print(f"[call_sdk] 移除模板外章节: {heading}", file=sys.stderr)
+            truncated = True
+            continue
+
+        # 2. 完全相同标题 → 去重
+        if norm in seen_headings:
+            print(f"[call_sdk] 去除重复章节: {heading}", file=sys.stderr)
+            truncated = True
+            continue
+
+        # 3. 语义重复组（延伸阅读/参考资料 等）→ 同组只保留第一个
+        sem_key = _semantic_key(heading)
+        if sem_key and sem_key in seen_semantic_groups:
+            print(f"[call_sdk] 去除语义重复章节: {heading}", file=sys.stderr)
+            truncated = True
+            continue
+
+        seen_headings.add(norm)
+        if sem_key:
+            seen_semantic_groups.add(sem_key)
+        deduped.extend(sec_lines)
+
+    result = '\n'.join(deduped).rstrip()
+
+    # 清理尾部多余的 --- 分隔线
+    result = re.sub(r'\n---\s*$', '', result)
+    result = result.rstrip() + '\n'
+
+    if truncated:
+        print(f"[call_sdk] ✅ 已去除重复章节，文章从 {len(article)} → {len(result)} chars",
+              file=sys.stderr)
+
+    return result
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser(description="用 SJTU API 生成文章草稿")
@@ -178,8 +292,19 @@ def main():
     # 调用模型
     article = call_model(args.model, prompt, api_key, args.max_tokens)
 
+    # 过滤 reasoning 模型的思考过程块（minimax-m2.7 等会把 <think> 混入 content）
+    original_len = len(article)
+    article = strip_think_blocks(article)
+    if len(article) != original_len:
+        print(f"[call_sdk] 🧹 已移除 think 块，文章从 {original_len} → {len(article)} chars",
+              file=sys.stderr)
+
     # 修复标题
     article = fix_duplicate_title(article)
+
+    # 去除重复章节（LLM 退化时常见：总结/参考资料无限循环）
+    article = deduplicate_sections(article)
+
     lines = article.split('\n')
 
     # 保存草稿

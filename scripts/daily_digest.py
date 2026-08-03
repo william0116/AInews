@@ -154,7 +154,7 @@ def enrich_topics(topics: list, search_count: int = 3) -> list:
             query = " ".join(tags[:3]) + " " + query
 
         try:
-            results = search(query, max_results=3, engine="brave")
+            results = search(query, max_results=3)
             if results:
                 topics[idx]["enrichment"] = results
                 print(f"  [enrich] {topic.get('title', '?')[:40]}: "
@@ -239,10 +239,13 @@ def generate_digest(topics: list, output_path: str) -> str:
     prompt_lines.append("8. **首行** 必须为 `# 每日AI速递：{关键词}` （H1），用于微信草稿标题提取")
     prompt_lines.append("9. **章节间** 使用 `---` 分隔")
     prompt_lines.append("10. **空分类不展示**：如果没有该分类的话题，不输出该分类标题")
-    prompt_lines.append("11. **重大话题标记**：话题标注了 `is_major: true` 时，摘要末尾加「→ 详见今日深度解读」")
-    prompt_lines.append("12. **每个话题** 2-3 句摘要 + 1-2 句 💡 深度解读分析")
-    prompt_lines.append("13. **互动 CTA**：末尾固定引导语，不使用 emoji bomb")
-    prompt_lines.append("14. **参考链接**：用 `<!-- refs -->...<!-- /refs -->` 包裹，每行一条，自动小字渲染")
+    prompt_lines.append("11. **话题编号**：每个话题前加圈号序号 ①②③④⑤⑥⑦⑧⑨⑩，方便扫读和引用")
+    prompt_lines.append("12. **来源标签**：标题后加 `` `N源` `` 格式的来源数量标签（反引号包裹）")
+    prompt_lines.append("13. **重大话题标记**：话题标注了 `is_major: true` 时，摘要末尾加「→ 详见今日深度解读」")
+    prompt_lines.append("14. **每个话题** 2-3 句摘要 + 1-2 句 💡 深度解读分析")
+    prompt_lines.append("15. **互动 CTA**：末尾固定引导语，不使用 emoji bomb")
+    prompt_lines.append("16. **参考链接**：用 `<!-- refs -->...<!-- /refs -->` 包裹，每行一条，自动小字渲染")
+    prompt_lines.append("17. **禁止输出思考过程**：直接输出文章正文，不要输出 <think> 标签或任何分析推理过程")
     prompt_lines.append("")
     prompt_lines.append("## 文章模板")
     prompt_lines.append("")
@@ -260,7 +263,7 @@ def generate_digest(topics: list, output_path: str) -> str:
             emoji = CATEGORY_RULES[cat]["emoji"]
             prompt_lines.append(f"## {emoji} {cat}")
             prompt_lines.append("")
-            prompt_lines.append(f"**{{话题标题}}** · {len(classified[cat])}源")
+            prompt_lines.append(f"① **{{话题标题}}** `{{来源数}}源`")
             prompt_lines.append("")
             prompt_lines.append("{2-3句摘要}")
             prompt_lines.append("")

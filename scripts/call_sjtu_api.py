@@ -21,6 +21,7 @@
 import sys
 import json
 import subprocess
+import re
 import os
 from pathlib import Path
 
@@ -40,6 +41,16 @@ def check_env():
         print("  请确保 ~/.hermes/config.yaml 中配置了 model.api_key")
         sys.exit(1)
     return api_key
+
+
+def strip_think_blocks(content: str) -> str:
+    """移除模型输出中的 <think>...</think> 块（deepseek-reasoner 等模型会输出 reasoning）"""
+    original_len = len(content)
+    content = re.sub(r'<think>.*?</think>\s*', '', content, flags=re.DOTALL).strip()
+    if len(content) < original_len:
+        removed = original_len - len(content)
+        print(f"[call_sjtu_api] 🧹 已移除 <think> 块（{removed} chars）", file=sys.stderr)
+    return content
 
 
 def call_model(model: str, prompt: str, api_key: str, max_tokens: int = MAX_TOKENS) -> str:
@@ -94,6 +105,9 @@ def call_model(model: str, prompt: str, api_key: str, max_tokens: int = MAX_TOKE
     content = resp["choices"][0]["message"]["content"]
     usage = resp.get("usage", {})
     tokens_used = usage.get("total_tokens", 0)
+
+    # 过滤 <think> 标签中的思考过程
+    content = strip_think_blocks(content)
 
     print(f"[call_sjtu_api] ✅ 生成完成 ({tokens_used} tokens, model={model})", file=sys.stderr)
     return content

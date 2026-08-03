@@ -425,12 +425,41 @@ def md_to_wechat_html(md: str, image_urls: dict) -> str:
             i += 1
             continue
 
-        if stripped.startswith("💡"):
-            # 深度解读行：在分类色块内用更深的半透明底色突出
+        # 话题卡片标题：①②③... 开头的加粗标题行
+        topic_card_match = re.match(r"^([①②③④⑤⑥⑦⑧⑨⑩])\s*(.+)", stripped)
+        if topic_card_match and "**" in stripped:
+            num = topic_card_match.group(1)
+            title_text = inline_format(topic_card_match.group(2))
+            # 提取来源标签 `N源` 并转为 pill badge
+            title_text = re.sub(
+                r"`(\d+源)`",
+                r'<span style="display:inline-block;background:#e3f2fd;color:#1565c0;'
+                r'font-size:12px;padding:1px 8px;border-radius:10px;'
+                r'margin-left:6px;font-weight:normal;vertical-align:middle;">\1</span>',
+                title_text,
+            )
             html_parts.append(
-                f'<p style="margin:10px 0;line-height:1.8;color:#444;font-size:15px;'
-                f'padding:8px 12px;background:rgba(0,0,0,0.06);border-radius:6px;">'
-                f'{text}</p>'
+                f'<section style="margin:14px 0 10px;padding:14px 16px 12px;'
+                f'background:rgba(255,255,255,0.7);border-radius:10px;'
+                f'border:1px solid rgba(0,0,0,0.06);'
+                f'box-shadow:0 1px 3px rgba(0,0,0,0.04);">'
+                f'<p style="margin:0;line-height:1.7;color:#1a1a2e;font-size:16px;">'
+                f'<span style="font-size:18px;margin-right:4px;">{num}</span>'
+                f"{title_text}</p></section>"
+            )
+            i += 1
+            continue
+
+        if stripped.startswith("💡"):
+            # 深度解读行：卡片式设计，左侧渐变条 + 圆角背景
+            html_parts.append(
+                f'<section style="margin:8px 0 14px;padding:12px 14px 10px;'
+                f'background:linear-gradient(135deg,rgba(255,183,77,0.08),rgba(255,152,0,0.04));'
+                f'border-radius:8px;border-left:3px solid #ffb74d;">'
+                f'<p style="margin:0;line-height:1.8;color:#5d4037;font-size:15px;">'
+                f'<span style="font-weight:bold;color:#f57c00;">💡 深度解读：</span>'
+                f'{text.split("深度解读：", 1)[-1] if "深度解读" in text else text}</p>'
+                f'</section>'
             )
         elif in_jinjiri_block:
             # 「今日必知」色块内：每项紧凑，无多余空白

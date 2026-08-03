@@ -17,5 +17,10 @@ data/stats/
 !assets/*.png
 !assets/*.jpg
 
+# Runtime data & outputs (regenerated each run)
+data/*.json
+data/*.md
+outputs/
+
 # Local-only docs (not upstreamed)
 dailyreport/

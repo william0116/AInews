@@ -61,8 +61,10 @@ def extract_tweet_topics(x_data: list) -> list:
             # 构建话题条目
             topics.append({
                 "title": text[:120] + ("..." if len(text) > 120 else ""),
+                "summary": text[:300],
                 "content": text,
                 "url": url,
+                "source_urls": [url] if url else [],
                 "source": "x",
                 "author": name,
                 "bio": bio,
@@ -91,6 +93,7 @@ def extract_podcast_topics(podcasts_data: list) -> list:
             "title": f"[播客] {title}",
             "content": content,
             "url": url,
+            "source_urls": [url] if url else [],
             "source": "podcast",
             "author": name,
             "bio": "",
@@ -133,6 +136,7 @@ def extract_blog_topics(blogs_data: list) -> list:
             "title": title,
             "content": text_content,
             "url": url,
+            "source_urls": [url] if url else [],
             "source": "blog",
             "author": author,
             "bio": "",

@@ -1,254 +1,103 @@
-#!/Users/william/newscraft/.venv/bin/python
-"""digest_cover.py — 每日AI速递固定风格封面图生成
+#!/usr/bin/env python3
+"""digest_cover.py — 每日AI速递封面图生成（话题原图混排版）
 
-两步流程：
-  1. ERNIE-image 生成 1024x1024 抽象科技纹理背景（明亮科技风，缓存 30 天）
-  2. Pillow 叠加文字层（标题、头条、分类统计、日期）
+流程：
+  1. 从 top 3 话题抓取 OG 图（curl）
+  2. 处理：裁正方 → 缩放 → 高斯模糊 → 分类色调色
+  3. 拼贴：主图 60% + 副图右侧上下
+  4. 叠加半透明渐变遮罩
+  5. 文字层：标题 + 头条 + 信息条
 
-背景图固定一张，缓存到 --cache-dir，默认 30 天过期，
-过期或首次运行时才调用 ERNIE-image API，日常只做 Pillow 叠字，不消耗 token。
-
-用法:
-    # 完整流程（自动使用缓存背景，缓存过期才调 API）
+用法：
     python3 digest_cover.py \
-        --topics 01_topics.json \
-        --output cover.png
+        --topics data/02_parsed_topics.json \
+        --output outputs/images/cover.png
 
-    # 强制重新生成背景（忽略缓存）
-    python3 digest_cover.py \
-        --topics 01_topics.json \
-        --output cover.png \
-        --force-regen
-
-    # 已有背景图，只叠字
-    python3 digest_cover.py \
-        --topics 01_topics.json \
-        --base-image cover_base.png \
-        --output cover.png
-
-    # 只生成背景 prompt（不调用 API）
-    python3 digest_cover.py \
-        --topics 01_topics.json \
-        --prompt-only
-
-依赖:
-    pip install Pillow openai
+依赖：Pillow（已内置）
 """
 
 import argparse
-import base64
+import concurrent.futures
+import hashlib
 import io
 import json
 import os
+import re
+import subprocess
 import sys
-import time
 from datetime import datetime
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 except ImportError:
     print("❌ 缺少依赖: pip install Pillow", file=sys.stderr)
     sys.exit(1)
 
-# ── 字体回退 ──
 
-FONT_PATHS = [
-    "/System/Library/Fonts/STHeiti Medium.ttc",                          # macOS
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",            # Linux (apt fonts-noto-cjk)
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",            # Linux (alt)
-    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",                 # Linux (alt 2)
-]
-
-BOLD_FONT_PATHS = [
-    "/System/Library/Fonts/STHeiti Medium.ttc",                          # macOS (same, STHeiti has weight)
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",              # Linux bold
-    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",              # Linux bold alt
-]
-
-# ── 封面布局常量 ──
+# ══════════════════════════════════════════════════════════════
+# 常量
+# ══════════════════════════════════════════════════════════════
 
 COVER_SIZE = 1024
 
-# 颜色
-COLOR_TITLE_EN = (74, 144, 217)      # #4A90D9
-COLOR_TITLE_CN = (26, 26, 46)        # #1a1a2e
-COLOR_HEADLINE = (51, 51, 51)        # #333
-COLOR_SUBHEADLINE = (102, 102, 102)  # #666
-COLOR_DATE = (153, 153, 153)         # #999
-COLOR_DIVIDER_START = (74, 144, 217)  # #4A90D9
-COLOR_DIVIDER_END = (155, 89, 182)    # #9B59B6
-COLOR_STATS_BG = (240, 245, 255)     # 浅蓝背景 pill
-COLOR_STATS_TEXT = (51, 51, 51)      # pill 文字色
+# 字体
+FONT_PATHS = [
+    "/System/Library/Fonts/STHeiti Medium.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+]
+BOLD_FONT_PATHS = [
+    "/System/Library/Fonts/STHeiti Medium.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+]
 
-# ── ERNIE-image 配置 ──
-
-AI_STUDIO_BASE_URL = "https://aistudio.baidu.com/llm/lmapi/v3"
-DEFAULT_MODEL = "ernie-image-turbo"
-IMAGE_SIZE = "1024x1024"
-
-# ── 分类颜色主题（背景/渐变/点缀色）──────────────────────────────
-
+# 分类颜色
 CATEGORY_THEMES = {
-    "产品": {
-        "palette": [(0, 120, 255), (60, 180, 255), (135, 206, 250)],  # 科技蓝系
-        "accent": (0, 120, 255),
-        "vibe": "product launch, futuristic device, sleek interface, tech innovation",
-    },
-    "模型": {
-        "palette": [(138, 43, 226), (75, 0, 130), (186, 85, 211)],  # 紫色系
-        "accent": (138, 43, 226),
-        "vibe": "neural network visualization, brain-like patterns, glowing nodes, deep learning",
-    },
-    "研究": {
-        "palette": [(34, 139, 34), (46, 139, 87), (144, 238, 144)],  # 绿色系
-        "accent": (34, 139, 34),
-        "vibe": "research lab, molecule structures, academic diagrams, scientific equipment",
-    },
-    "行业": {
-        "palette": [(255, 140, 0), (255, 69, 0), (255, 200, 50)],  # 橙红系
-        "accent": (255, 140, 0),
-        "vibe": "business growth chart, market analysis, financial data flow, global network",
-    },
-    "开源": {
-        "palette": [(0, 0, 139), (30, 144, 255), (100, 149, 237)],  # 深蓝系
-        "accent": (0, 0, 139),
-        "vibe": "open source code, GitHub contribution graph, collaborative network, community",
-    },
-    "硬件": {
-        "palette": [(0, 191, 255), (0, 206, 209), (72, 209, 204)],  # 青色系
-        "accent": (0, 191, 255),
-        "vibe": "silicon chip, GPU circuits, semiconductor, server rack, quantum computing",
-    },
-    "机器人": {
-        "palette": [(220, 20, 60), (178, 34, 34), (255, 99, 71)],  # 红色系
-        "accent": (220, 20, 60),
-        "vibe": "humanoid robot, mechanical arm, autonomous vehicle, AI agent interaction",
-    },
+    "产品": {"tint": (0, 120, 255), "emoji": "🚀"},
+    "模型": {"tint": (138, 43, 226), "emoji": "🧠"},
+    "研究": {"tint": (34, 139, 34), "emoji": "🔬"},
+    "行业": {"tint": (255, 140, 0), "emoji": "📊"},
+    "开源": {"tint": (0, 0, 139), "emoji": "🔓"},
+    "硬件": {"tint": (0, 191, 255), "emoji": "⚡"},
+    "机器人": {"tint": (220, 20, 60), "emoji": "🤖"},
 }
-DEFAULT_THEME = {
-    "palette": [(74, 144, 217), (155, 89, 182), (135, 206, 250)],  # 蓝紫渐变
-    "accent": (74, 144, 217),
-    "vibe": "futuristic technology, abstract AI art, digital transformation, modern innovation",
-}
+DEFAULT_TINT = (74, 144, 217)
 
-# ── 动态背景 Prompt ──────────────────────────────────────────────
-
-def _hex_color(rgb: tuple) -> str:
-    return "#{:02x}{:02x}{:02x}".format(*rgb)
-
-def build_bg_prompt(topics_data: dict) -> str:
-    """根据话题分类构建动态背景 prompt。"""
-    # 取主要分类
-    cat_counts = topics_data.get("cat_counts", {})
-    if cat_counts:
-        dominant_cat = max(cat_counts, key=lambda c: cat_counts[c])
-    else:
-        dominant_cat = "行业"
-
-    theme = CATEGORY_THEMES.get(dominant_cat, DEFAULT_THEME)
-    palette = theme["palette"]
-    vibe = theme["vibe"]
-
-    # 构建颜色描述
-    c1 = _hex_color(palette[0])
-    c2 = _hex_color(palette[1])
-    c3 = _hex_color(palette[2] if len(palette) > 2 else palette[1])
-
-    # 取头条关键词强化 prompt
-    top1 = topics_data.get("top1") or {}
-    headline_text = top1.get("title", "") or top1.get("content", "")[:80]
-    # 提取关键词
-    headline_keywords = []
-    important_kw = ["GPT", "Claude", "Gemini", "Llama", "Agent", "AI", "LLM", "Robot", "AGI", "Sora", "Grok", "OpenAI", "Anthropic", "Google", "Meta", "Tesla", "NVIDIA"]
-    for kw in important_kw:
-        if kw.lower() in headline_text.lower():
-            headline_keywords.append(kw)
-
-    keyword_str = ""
-    if headline_keywords:
-        keyword_str = f"with subtle references to {', '.join(headline_keywords[:3])}, "
-
-    prompt = (
-        f"Abstract futuristic technology illustration, light gradient background from {c1} to {c2}, "
-        f"floating geometric shapes and soft glowing particles, {keyword_str}"
-        f"{vibe}, "
-        f"subtle accent elements in {c3}, "
-        f"white space for text overlay area in upper half, "
-        f"minimalist professional design, modern AI newsletter aesthetic, "
-        f"no text, no letters, no characters, no words, "
-        f"1:1 aspect ratio, high quality digital art"
-    )
-    return prompt
-
-def build_color_palette(topics_data: dict) -> dict:
-    """根据话题分类构建动态配色。"""
-    cat_counts = topics_data.get("cat_counts", {})
-    if cat_counts:
-        dominant_cat = max(cat_counts, key=lambda c: cat_counts[c])
-    else:
-        dominant_cat = "行业"
-
-    theme = CATEGORY_THEMES.get(dominant_cat, DEFAULT_THEME)
-    palette = theme["palette"]
-
-    # 背景色取 palette[0] 浅色版本
-    bg_base = palette[0]
-    bg_light = tuple(min(255, int(c * 0.15 + 220)) for c in bg_base)
-
-    return {
-        "divider_start": palette[0],
-        "divider_end": palette[1] if len(palette) > 1 else palette[0],
-        "accent": theme["accent"],
-        "bg_light": bg_light,
-    }
-
-# 分类 emoji 和中文名（与 daily_digest.py 一致）
-CATEGORY_INFO = {
-    "产品": {"emoji": "🚀", "name": "产品"},
-    "模型": {"emoji": "🧠", "name": "模型"},
-    "研究": {"emoji": "🔬", "name": "研究"},
-    "行业": {"emoji": "📊", "name": "行业"},
-    "开源": {"emoji": "🔓", "name": "开源"},
-    "硬件": {"emoji": "⚡", "name": "硬件"},
-    "机器人": {"emoji": "🤖", "name": "机器人"},
-}
-
-# 分类优先级（与 daily_digest.py 一致）
 CATEGORY_PRIORITY = ["产品", "模型", "研究", "行业", "开源", "硬件", "机器人"]
 
 
+# ══════════════════════════════════════════════════════════════
+# 工具函数
+# ══════════════════════════════════════════════════════════════
+
 def _find_font(paths: list, size: int) -> ImageFont.FreeTypeFont:
-    """查找可用字体，未找到则回退到默认字体。"""
     for p in paths:
         if os.path.exists(p):
             try:
                 return ImageFont.truetype(p, size)
             except Exception:
                 continue
-    # 最终回退：Pillow 默认字体
-    print(f"⚠️  未找到中文字体，使用默认字体（可能无法渲染中文）", file=sys.stderr)
     return ImageFont.load_default()
 
 
 def _classify_topic(topic: dict) -> str:
-    """话题分类 — 与 daily_digest.py 一致的关键词规则。"""
-    # 复用 daily_digest 的分类逻辑（简化版）
+    """话题分类"""
     title = topic.get("title", "").lower()
     summary = topic.get("summary", "").lower()
     tags = " ".join(topic.get("tags", [])).lower()
     text = f"{title} {summary} {tags}"
 
     rules = {
-        "产品": ["launch", "release", "update", "app", "platform", "copilot", "chatgpt", "feature", "product", "tool", "beta", "发布", "上线", "更新", "产品", "功能"],
-        "模型": ["new model", "open-source model", "open source model", "model release", "sota", "benchmark", "llm release", "新模型", "开源模型", "模型开源", "模型发布", "打榜", "登顶", "SOTA"],
-        "研究": ["arxiv", "paper", "research", "study", "university", "neurips", "icml", "iclr", "论文", "研究", "学术"],
-        "行业": ["funding", "raises", "valuation", "ipo", "revenue", "market", "invest", "acqui", "billion", "startup", "融资", "投资", "收购", "营收", "市场", "裁员", "合作"],
-        "开源": ["open source", "open-source", "github", "apache", "mit license", "huggingface", "repo", "开源", "代码库"],
-        "硬件": ["chip", "gpu", "npu", "tpu", "nvidia", "amd", "intel", "server", "datacenter", "芯片", "算力", "服务器", "硬件", "GPU"],
-        "机器人": ["robot", "robotic", "embodied", "autonomous", "figure", "drone", "机器人", "无人驾驶", "具身", "机械臂"],
+        "产品": ["launch", "release", "update", "feature", "product", "tool", "beta", "发布", "上线", "更新", "功能"],
+        "模型": ["model", "llm", "benchmark", "sota", "新模型", "开源模型", "模型发布"],
+        "研究": ["arxiv", "paper", "research", "论文", "研究", "学术"],
+        "行业": ["funding", "raises", "valuation", "market", "invest", "融资", "投资", "收购"],
+        "开源": ["open source", "github", "apache", "开源", "代码库"],
+        "硬件": ["chip", "gpu", "npu", "nvidia", "芯片", "算力", "硬件"],
+        "机器人": ["robot", "embodied", "autonomous", "机器人", "无人驾驶", "具身"],
     }
-
     for cat in CATEGORY_PRIORITY:
         for kw in rules.get(cat, []):
             if kw in text:
@@ -256,21 +105,364 @@ def _classify_topic(topic: dict) -> str:
     return "行业"
 
 
+def _truncate_cjk(text: str, max_chars: int) -> str:
+    width = 0
+    for i, ch in enumerate(text):
+        ch_w = 2 if ord(ch) > 0x2E80 else 1
+        if width + ch_w > max_chars:
+            return text[:i] + "…"
+        width += ch_w
+    return text
+
+
+# ══════════════════════════════════════════════════════════════
+# OG 图抓取（curl）
+# ══════════════════════════════════════════════════════════════
+
+def _extract_youtube_id(url: str):
+    patterns = [
+        r"youtube\.com/watch\?v=([a-zA-Z0-9_-]{11})",
+        r"youtu\.be/([a-zA-Z0-9_-]{11})",
+        r"youtube\.com/embed/([a-zA-Z0-9_-]{11})",
+    ]
+    for p in patterns:
+        m = re.search(p, url)
+        if m:
+            return m.group(1)
+    return None
+
+
+def _fetch_og_image(url: str, timeout: int = 10):
+    """用 curl 抓取 og:image"""
+    try:
+        result = subprocess.run(
+            ["curl", "-sL", "--max-time", str(timeout),
+             "-H", "User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+             url],
+            capture_output=True, timeout=timeout + 5
+        )
+        if result.returncode != 0:
+            return None
+        html = result.stdout.decode("utf-8", errors="ignore")[:300000]
+        patterns = [
+            r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']',
+            r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)',
+            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']twitter:image["\']',
+        ]
+        for pat in patterns:
+            m = re.search(pat, html, re.IGNORECASE)
+            if m:
+                img_url = m.group(1)
+                if img_url.startswith("//"):
+                    img_url = "https:" + img_url
+                return img_url
+        return None
+    except Exception:
+        return None
+
+
+def _download_image_as_pil(url: str, timeout: int = 15):
+    """用 curl 下载图片，返回 PIL Image"""
+    try:
+        result = subprocess.run(
+            ["curl", "-sL", "--max-time", str(timeout), url],
+            capture_output=True, timeout=timeout + 5
+        )
+        if result.returncode == 0 and len(result.stdout) > 1000:
+            return Image.open(io.BytesIO(result.stdout))
+        return None
+    except Exception:
+        return None
+
+
+def _fetch_topic_og_image(topic: dict, timeout: int = 12):
+    """抓取单个话题的 OG 图，返回 PIL Image 或 None"""
+    url = topic.get("url", "")
+    if not url:
+        return None
+
+    # YouTube → 直接缩略图
+    yt_id = _extract_youtube_id(url)
+    if yt_id:
+        thumb_url = f"https://img.youtube.com/vi/{yt_id}/maxresdefault.jpg"
+        img = _download_image_as_pil(thumb_url, timeout)
+        if img and img.width >= 200:
+            return img
+        # fallback hqdefault
+        thumb_url = f"https://img.youtube.com/vi/{yt_id}/hqdefault.jpg"
+        img = _download_image_as_pil(thumb_url, timeout)
+        if img and img.width >= 200:
+            return img
+
+    # 其他 URL → OG image
+    og_url = _fetch_og_image(url, timeout)
+    if og_url:
+        img = _download_image_as_pil(og_url, timeout)
+        if img and img.width >= 200:
+            return img
+    return None
+
+
+def fetch_top_images(topics: list, max_count: int = 3) -> list:
+    """并行抓取 top N 话题的 OG 图"""
+    targets = topics[:max_count]
+    images = [None] * len(targets)
+
+    def _fetch_one(idx, topic):
+        return idx, _fetch_topic_og_image(topic)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_count) as pool:
+        futures = [pool.submit(_fetch_one, i, t) for i, t in enumerate(targets)]
+        for f in concurrent.futures.as_completed(futures, timeout=20):
+            try:
+                idx, img = f.result()
+                images[idx] = img
+            except Exception:
+                pass
+
+    return [img for img in images if img is not None]
+
+
+# ══════════════════════════════════════════════════════════════
+# 图片处理
+# ══════════════════════════════════════════════════════════════
+
+def _crop_to_square(img: Image.Image) -> Image.Image:
+    """居中裁剪为正方形"""
+    w, h = img.size
+    side = min(w, h)
+    left = (w - side) // 2
+    top = (h - side) // 2
+    return img.crop((left, top, left + side, top + side))
+
+
+def _apply_tint(img: Image.Image, tint_color: tuple, strength: float = 0.3) -> Image.Image:
+    """给图片叠加色调"""
+    # 创建纯色层
+    tint_layer = Image.new("RGB", img.size, tint_color)
+    # 混合
+    return Image.blend(img, tint_layer, strength)
+
+
+def _process_image(img: Image.Image, target_size: tuple, tint_color: tuple,
+                    blur_radius: int = 8, brightness: float = 0.7) -> Image.Image:
+    """处理单张图片：裁剪 → 缩放 → 模糊 → 调色 → 调亮度"""
+    # 确保 RGB 模式（去除 alpha 通道）
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    # 裁剪为正方形
+    img = _crop_to_square(img)
+    # 缩放
+    img = img.resize(target_size, Image.LANCZOS)
+    # 高斯模糊
+    img = img.filter(ImageFilter.GaussianBlur(radius=blur_radius))
+    # 叠加色调
+    img = _apply_tint(img, tint_color, strength=0.35)
+    # 降低亮度（让文字更可读）
+    enhancer = ImageEnhance.Brightness(img)
+    img = enhancer.enhance(brightness)
+    return img
+
+
+# ══════════════════════════════════════════════════════════════
+# 拼贴
+# ══════════════════════════════════════════════════════════════
+
+def _create_collage(images: list, tint_color: tuple) -> Image.Image:
+    """将多张图片拼贴为 1024x1024 封面背景
+
+    布局：
+    - 1 张图：全屏
+    - 2 张图：左 60% + 右 40%（上下分）
+    - 3 张图：左 55% 大图 + 右侧上下各一小图
+    """
+    canvas = Image.new("RGB", (COVER_SIZE, COVER_SIZE), (30, 30, 50))
+
+    if len(images) == 0:
+        # 无图 → 纯色渐变
+        draw = ImageDraw.Draw(canvas)
+        for y in range(COVER_SIZE):
+            ratio = y / COVER_SIZE
+            r = int(30 + 20 * ratio)
+            g = int(30 + 15 * ratio)
+            b = int(50 + 30 * ratio)
+            draw.line([(0, y), (COVER_SIZE, y)], fill=(r, g, b))
+        return canvas
+
+    if len(images) == 1:
+        # 单图：全屏
+        img = _process_image(images[0], (COVER_SIZE, COVER_SIZE), tint_color)
+        return img
+
+    if len(images) == 2:
+        # 双图：左 60% + 右 40%
+        left_w = int(COVER_SIZE * 0.6)
+        right_w = COVER_SIZE - left_w
+        top_h = COVER_SIZE // 2
+        bottom_h = COVER_SIZE - top_h
+
+        left_img = _process_image(images[0], (left_w, COVER_SIZE), tint_color, blur_radius=10)
+        right_top = _process_image(images[1], (right_w, top_h), tint_color, blur_radius=8, brightness=0.65)
+        right_bottom = _process_image(images[1], (right_w, bottom_h), tint_color, blur_radius=8, brightness=0.65)
+
+        canvas.paste(left_img, (0, 0))
+        canvas.paste(right_top, (left_w, 0))
+        canvas.paste(right_bottom, (left_w, top_h))
+        return canvas
+
+    # 3 张图：左 55% 大图 + 右侧上下各一小图
+    left_w = int(COVER_SIZE * 0.55)
+    right_w = COVER_SIZE - left_w
+    half_h = COVER_SIZE // 2
+
+    big_img = _process_image(images[0], (left_w, COVER_SIZE), tint_color, blur_radius=10, brightness=0.55)
+    small_top = _process_image(images[1], (right_w, half_h), tint_color, blur_radius=8, brightness=0.5)
+    small_bottom = _process_image(images[2], (right_w, COVER_SIZE - half_h), tint_color, blur_radius=8, brightness=0.5)
+
+    canvas.paste(big_img, (0, 0))
+    canvas.paste(small_top, (left_w, 0))
+    canvas.paste(small_bottom, (left_w, half_h))
+    return canvas
+
+
+# ══════════════════════════════════════════════════════════════
+# 渐变遮罩
+# ══════════════════════════════════════════════════════════════
+
+def _add_overlay(canvas: Image.Image) -> Image.Image:
+    """叠加半透明渐变遮罩，保证文字可读"""
+    overlay = Image.new("RGBA", (COVER_SIZE, COVER_SIZE), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    # 上半部分：深色渐变（从上到下，alpha 从 220 → 80）
+    for y in range(COVER_SIZE // 2):
+        ratio = y / (COVER_SIZE // 2)
+        alpha = int(220 * (1 - ratio * 0.65))
+        draw.line([(0, y), (COVER_SIZE, y)], fill=(20, 20, 40, alpha))
+
+    # 下半部分：浅色渐变（alpha 从 80 → 160）
+    for y in range(COVER_SIZE // 2, COVER_SIZE):
+        ratio = (y - COVER_SIZE // 2) / (COVER_SIZE // 2)
+        alpha = int(80 + 80 * ratio)
+        draw.line([(0, y), (COVER_SIZE, y)], fill=(20, 20, 40, alpha))
+
+    canvas_rgba = canvas.convert("RGBA")
+    result = Image.alpha_composite(canvas_rgba, overlay)
+    return result.convert("RGB")
+
+
+# ══════════════════════════════════════════════════════════════
+# 文字层
+# ══════════════════════════════════════════════════════════════
+
+def _render_text_layer(canvas: Image.Image, topics_data: dict, date_str: str,
+                        tint_color: tuple) -> Image.Image:
+    """在遮罩背景上叠加文字"""
+    draw = ImageDraw.Draw(canvas, "RGBA")
+    w, h = canvas.size
+
+    # 字体
+    font_en_small = _find_font(FONT_PATHS, 20)
+    font_title = _find_font(BOLD_FONT_PATHS + FONT_PATHS, 52)
+    font_headline = _find_font(BOLD_FONT_PATHS + FONT_PATHS, 24)
+    font_date = _find_font(FONT_PATHS, 16)
+    font_pill = _find_font(FONT_PATHS, 14)
+
+    center_x = w // 2
+    y_cursor = 80
+
+    # 英文小标题
+    en_text = "AI DAILY BRIEFING"
+    en_bbox = draw.textbbox((0, 0), en_text, font=font_en_small)
+    en_w = en_bbox[2] - en_bbox[0]
+    draw.text(((w - en_w) // 2, y_cursor), en_text, fill=tint_color, font=font_en_small)
+    y_cursor += 36
+
+    # 中文大标题
+    title_text = "每日AI速递"
+    title_bbox = draw.textbbox((0, 0), title_text, font=font_title)
+    title_w = title_bbox[2] - title_bbox[0]
+    draw.text(((w - title_w) // 2, y_cursor), title_text, fill=(255, 255, 255), font=font_title)
+    y_cursor += 72
+
+    # 渐变分隔线
+    line_w = int(w * 0.45)
+    line_start_x = (w - line_w) // 2
+    line_color_end = (255, 255, 255)
+    for x in range(line_w):
+        ratio = x / line_w
+        r = int(tint_color[0] + (line_color_end[0] - tint_color[0]) * ratio)
+        g = int(tint_color[1] + (line_color_end[1] - tint_color[1]) * ratio)
+        b = int(tint_color[2] + (line_color_end[2] - tint_color[2]) * ratio)
+        draw.line([(line_start_x + x, y_cursor), (line_start_x + x, y_cursor + 2)],
+                   fill=(r, g, b, 255))
+    y_cursor += 24
+
+    # Top 3 头条
+    topics = topics_data.get("topics", [])[:3]
+    headline_colors = [
+        (255, 255, 255),   # ① 白色最醒目
+        (220, 220, 235),   # ② 浅灰
+        (180, 180, 200),   # ③ 更浅
+    ]
+    num_symbols = ["①", "②", "③"]
+
+    for i, topic in enumerate(topics):
+        title = topic.get("title", "")
+        display_title = _truncate_cjk(title, 26)
+        color = headline_colors[i]
+        num = num_symbols[i]
+        full_line = f"{num} {display_title}"
+        line_bbox = draw.textbbox((0, 0), full_line, font=font_headline)
+        line_w = line_bbox[2] - line_bbox[0]
+        x_pos = (w - line_w) // 2
+        draw.text((x_pos, y_cursor), full_line, fill=color, font=font_headline)
+        y_cursor += 38
+
+    # 不足 3 条补空行
+    for _ in range(3 - len(topics)):
+        y_cursor += 38
+
+    # 底部信息条
+    bar_h = 60
+    bar_y = h - bar_h
+    # 底部背景加深
+    draw.rectangle([(0, bar_y), (w, h)], fill=(20, 20, 40, 180))
+
+    # 日期（左侧）
+    draw.text((40, bar_y + 20), date_str, fill=(180, 180, 200), font=font_date)
+
+    # 分类统计 pills（右侧）
+    cat_counts = topics_data.get("cat_counts", {})
+    pill_texts = []
+    for cat in CATEGORY_PRIORITY:
+        if cat in cat_counts:
+            emoji = CATEGORY_THEMES.get(cat, {}).get("emoji", "•")
+            pill_texts.append(f"{emoji}{cat_counts[cat]}")
+    pill_str = "  ".join(pill_texts)
+    pill_bbox = draw.textbbox((0, 0), pill_str, font=font_pill)
+    pill_w = pill_bbox[2] - pill_bbox[0]
+    draw.text((w - pill_w - 40, bar_y + 22), pill_str, fill=(180, 190, 220), font=font_pill)
+
+    return canvas
+
+
+# ══════════════════════════════════════════════════════════════
+# 主流程
+# ══════════════════════════════════════════════════════════════
+
 def load_topics(topics_path: str) -> dict:
-    """加载 01_topics.json，返回 {topics, classified, top1, cat_counts, total, source_count}。"""
     with open(topics_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     topics = data.get("topics", [])
     if not topics:
-        print("❌ 01_topics.json 无话题数据", file=sys.stderr)
+        print("❌ 无话题数据", file=sys.stderr)
         sys.exit(1)
 
-    # 按 composite_score 排序
-    topics.sort(
-        key=lambda t: t.get("composite_score", t.get("heat_score", 0)),
-        reverse=True,
-    )
+    # 排序
+    topics.sort(key=lambda t: t.get("composite_score", t.get("heat_score", 0)), reverse=True)
 
     # 分类
     classified = {}
@@ -278,304 +470,67 @@ def load_topics(topics_path: str) -> dict:
         cat = _classify_topic(topic)
         classified.setdefault(cat, []).append(topic)
 
-    # 统计
     cat_counts = {cat: len(items) for cat, items in classified.items()}
-    total = len(topics)
-    source_count = sum(len(t.get("source_urls", [])) for t in topics)
-    top1 = topics[0] if topics else None
+    dominant_cat = max(cat_counts, key=lambda c: cat_counts[c]) if cat_counts else "行业"
 
     return {
         "topics": topics,
-        "classified": classified,
-        "top1": top1,
         "cat_counts": cat_counts,
-        "total": total,
-        "source_count": source_count,
+        "dominant_cat": dominant_cat,
+        "total": len(topics),
     }
 
 
-def build_digest_bg_prompt(topics_data: dict) -> str:
-    """返回动态背景 prompt（基于主要分类）。"""
-    return build_bg_prompt(topics_data)
-
-
-def generate_fallback_bg(colors: dict) -> Image.Image:
-    """使用 Pillow 生成渐变背景图（当 ERNIE-image 不可用时 fallback）。"""
-    w, h = COVER_SIZE, COVER_SIZE
-    img = Image.new("RGBA", (w, h), (255, 255, 255, 255))
-    draw = ImageDraw.Draw(img)
-
-    start = colors.get("divider_start", COLOR_DIVIDER_START)
-    end = colors.get("divider_end", COLOR_DIVIDER_END)
-
-    # 径向渐变：从中心亮点向外扩散
-    for r in range(w // 2, 0, -1):
-        ratio = r / (w // 2)
-        cr = int(start[0] * ratio + 255 * (1 - ratio))
-        cg = int(start[1] * ratio + 255 * (1 - ratio))
-        cb = int(start[2] * ratio + 255 * (1 - ratio))
-        alpha = int(220 * (1 - ratio * 0.5))
-        draw.ellipse(
-            [(w // 2 - r, h // 2 - r), (w // 2 + r, h // 2 + r)],
-            fill=(cr, cg, cb, alpha)
-        )
-
-    # 底部渐变色块（行业感）
-    for y in range(h // 2, h):
-        ratio = (y - h // 2) / (h // 2)
-        yr = int(240 * (1 - ratio) + end[0] * ratio)
-        yg = int(245 * (1 - ratio) + end[1] * ratio)
-        yb = int(255 * (1 - ratio) + end[2] * ratio)
-        draw.line([(0, y), (w, y)], fill=(yr, yg, yb, 255))
-
-    # 添加一些科技感圆点
-    import random
-    random.seed(42)  # 固定种子，保证每次相同
-    for _ in range(80):
-        x = random.randint(0, w)
-        y = random.randint(0, h)
-        r = random.randint(1, 3)
-        alpha = random.randint(30, 100)
-        draw.ellipse([x - r, y - r, x + r, y + r], fill=(255, 255, 255, alpha))
-
-    return img
-
-
-def generate_bg_image(prompt: str, colors: dict = None) -> bytes:
-    """调用 ERNIE-image API 生成背景图，失败时 fallback 到 Pillow 渐变背景。"""
-    try:
-        from openai import OpenAI
-    except ImportError:
-        print("⚠️ 缺少 openai 库，fallback 到渐变背景", file=sys.stderr)
-        return _bg_to_bytes(generate_fallback_bg(colors or {}))
-
-    api_key = os.environ.get("AI_STUDIO_API_KEY", "")
-    if not api_key:
-        print("⚠️ AI_STUDIO_API_KEY 未设置，fallback 到渐变背景", file=sys.stderr)
-        return _bg_to_bytes(generate_fallback_bg(colors or {}))
-
-    try:
-        client = OpenAI(api_key=api_key, base_url=AI_STUDIO_BASE_URL)
-        print(f"🎨 生成速递封面背景（ERNIE-image）...", file=sys.stderr)
-
-        resp = client.images.generate(
-            model=DEFAULT_MODEL,
-            prompt=prompt,
-            n=1,
-            response_format="b64_json",
-            size=IMAGE_SIZE,
-            extra_body={
-                "use_pe": True,
-                "num_inference_steps": 8,
-                "guidance_scale": 1.0,
-            },
-        )
-        return base64.b64decode(resp.data[0].b64_json)
-    except Exception as e:
-        print(f"⚠️ ERNIE-image API 调用失败（{e}），fallback 到渐变背景", file=sys.stderr)
-        return _bg_to_bytes(generate_fallback_bg(colors or {}))
-
-
-def _bg_to_bytes(img: Image.Image) -> bytes:
-    buf = io.BytesIO()
-    img.convert("RGB").save(buf, "PNG")
-    return buf.getvalue()
-
-
-def _get_cached_bg_path(cache_dir: str, dominant_cat: str) -> Path:
-    """返回速递封面缓存背景图路径（按主分类区分缓存）。"""
-    return Path(cache_dir) / f"bg_digest_{dominant_cat}.png"
-
-
-def _is_cache_valid(path: Path, max_age_days: int) -> bool:
-    """检查缓存文件是否存在且未过期。"""
-    if not path.exists():
-        return False
-    age_seconds = time.time() - path.stat().st_mtime
-    return age_seconds < max_age_days * 86400
-
-
-def render_cover_text(base_image: Image.Image, topics_data: dict, date_str: str, colors: dict = None) -> Image.Image:
-    """在背景图上叠加文字层。
-
-    布局（从上到下）：
-      - 英文小标题 "AI DAILY BRIEFING"
-      - 中文大标题 "每日AI速递"
-      - 渐变分隔线
-      - Top 3 头条（透明度渐变：100% / 70% / 40%）
-      - 日期
-    """
-    img = base_image.copy()
-    draw = ImageDraw.Draw(img, "RGBA")
-    w, h = img.size  # 1024x1024
-
-    # ── 半透明白色遮罩（上方 50% 区域）──
-    mask_h = int(h * 0.5)
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    overlay_draw = ImageDraw.Draw(overlay)
-    overlay_draw.rectangle(
-        [(0, 0), (w, mask_h)],
-        fill=(255, 255, 255, 190),  # 0.75 透明度
-    )
-    img = Image.alpha_composite(img.convert("RGBA"), overlay)
-    draw = ImageDraw.Draw(img, "RGBA")
-
-    # ── 字体加载 ──
-    font_en_small = _find_font(FONT_PATHS, 24)
-    font_title = _find_font(BOLD_FONT_PATHS + FONT_PATHS, 52)
-    font_headline = _find_font(BOLD_FONT_PATHS + FONT_PATHS, 28)
-    font_date = _find_font(FONT_PATHS, 20)
-
-    # ── 布局参数 ──
-    margin_left = 60
-    y_cursor = 80
-
-    # ── 英文小标题 ──
-    draw.text((margin_left, y_cursor), "AI DAILY BRIEFING", fill=COLOR_TITLE_EN, font=font_en_small)
-    y_cursor += 40
-
-    # ── 中文大标题 ──
-    draw.text((margin_left, y_cursor), "每日AI速递", fill=COLOR_TITLE_CN, font=font_title)
-    y_cursor += 72
-
-    # 动态渐变色（传入则使用，否则默认）
-    div_start = colors.get("divider_start", COLOR_DIVIDER_START) if colors else COLOR_DIVIDER_START
-    div_end = colors.get("divider_end", COLOR_DIVIDER_END) if colors else COLOR_DIVIDER_END
-
-    # ── 渐变分隔线 ──
-    line_y = y_cursor
-    line_w = w - margin_left * 2
-    for x in range(line_w):
-        ratio = x / line_w
-        r = int(div_start[0] + (div_end[0] - div_start[0]) * ratio)
-        g = int(div_start[1] + (div_end[1] - div_start[1]) * ratio)
-        b = int(div_start[2] + (div_end[2] - div_start[2]) * ratio)
-        draw.line([(margin_left + x, line_y), (margin_left + x, line_y + 3)], fill=(r, g, b, 255))
-    y_cursor += 24
-
-    # ── Top 3 头条（透明度渐变）──
-    # 背景近似色（从动态配色中获取）
-    if colors:
-        bg_approx = colors.get("bg_light", (240, 245, 255))
-    else:
-        bg_approx = (240, 245, 255)
-
-    topics = topics_data.get("topics", [])[:3]
-    headline_alphas = [1.0, 0.7, 0.4]
-    for i, topic in enumerate(topics):
-        title = topic.get("title", "")
-        if len(title) > 30:
-            title = title[:28] + "…"
-        a = headline_alphas[i]
-        color = tuple(int(COLOR_HEADLINE[j] * a + bg_approx[j] * (1 - a)) for j in range(3))
-        draw.text((margin_left, y_cursor), f"📰 {title}", fill=color, font=font_headline)
-        y_cursor += 44
-
-    # 不足 3 条时补空行
-    for _ in range(3 - len(topics)):
-        y_cursor += 44
-
-    # ── 日期 ──
-    draw.text((margin_left, y_cursor), date_str, fill=COLOR_DATE, font=font_date)
-
-    return img.convert("RGB")
-
-
 def main():
-    parser = argparse.ArgumentParser(description="每日AI速递封面图生成（动态配色）")
-    parser.add_argument("--topics", required=True, help="01_topics.json 文件路径")
-    parser.add_argument("--output", default=None, help="输出封面图路径（--prompt-only 时可省略）")
-    parser.add_argument("--base-image", default=None, help="已有背景图路径（跳过 ERNIE-image 生成）")
-    parser.add_argument("--date", default=None, help="日期字符串（默认今天，格式 YYYY-MM-DD）")
-    parser.add_argument("--prompt-only", action="store_true", help="只输出背景 prompt，不生成图片")
-    parser.add_argument("--save-base", default=None, help="保存背景图到指定路径（用于调试）")
-    parser.add_argument("--cache-dir", default=os.path.expanduser("~/.autopub_backgrounds"),
-                        help="背景图缓存目录（默认 ~/.autopub_backgrounds/）")
-    parser.add_argument("--cache-days", type=int, default=7,
-                        help="缓存过期天数（默认 7，按主分类独立缓存）")
-    parser.add_argument("--force-regen", action="store_true",
-                        help="强制重新生成背景图，忽略缓存")
+    parser = argparse.ArgumentParser(description="每日AI速递封面图生成（话题原图混排版）")
+    parser.add_argument("--topics", required=True, help="02_parsed_topics.json 路径")
+    parser.add_argument("--output", required=True, help="输出封面图路径")
+    parser.add_argument("--date", default=None, help="日期（默认今天）")
+    parser.add_argument("--no-og", action="store_true", help="跳过 OG 图抓取，用纯色背景")
     args = parser.parse_args()
 
-    # 日期
     date_str = args.date or datetime.now().strftime("%Y-%m-%d")
 
-    # 加载话题数据
+    # 加载话题
     topics_data = load_topics(args.topics)
+    dominant_cat = topics_data["dominant_cat"]
+    tint_color = CATEGORY_THEMES.get(dominant_cat, {}).get("tint", DEFAULT_TINT)
+
     print(f"📰 加载 {topics_data['total']} 条话题", file=sys.stderr)
-    if topics_data["top1"]:
-        print(f"   头条: {topics_data['top1'].get('title', '?')[:50]}", file=sys.stderr)
     cat_summary = " · ".join(
-        f"{cat} {topics_data['cat_counts'][cat]}"
-        for cat in CATEGORY_PRIORITY
-        if cat in topics_data["cat_counts"]
+        f"{CATEGORY_THEMES.get(c, {}).get('emoji', '')}{c} {topics_data['cat_counts'][c]}"
+        for c in CATEGORY_PRIORITY if c in topics_data["cat_counts"]
     )
     print(f"   分类: {cat_summary}", file=sys.stderr)
+    print(f"   主分类: {dominant_cat} → 色调 {tint_color}", file=sys.stderr)
 
-    # 构建背景 prompt + 配色
-    bg_prompt = build_digest_bg_prompt(topics_data)
-    colors = build_color_palette(topics_data)
-    cat_counts = topics_data.get("cat_counts", {})
-    dominant_cat = max(cat_counts, key=lambda c: cat_counts[c]) if cat_counts else "行业"
-
-    if args.prompt_only:
-        print(bg_prompt)
-        return
-
-    if not args.output:
-        parser.error("--output is required when not using --prompt-only")
-
-    # 生成/加载背景图
-    if args.base_image:
-        # 1) 用户显式指定背景图
-        print(f"🖼️  使用已有背景图: {args.base_image}", file=sys.stderr)
-        base_img = Image.open(args.base_image).convert("RGBA")
-        if base_img.size != (COVER_SIZE, COVER_SIZE):
-            print(f"  调整尺寸: {base_img.size} → {COVER_SIZE}x{COVER_SIZE}", file=sys.stderr)
-            base_img = base_img.resize((COVER_SIZE, COVER_SIZE), Image.LANCZOS)
+    # 抓取 OG 图
+    images = []
+    if not args.no_og:
+        print(f"🔍 抓取 top {min(3, topics_data['total'])} 话题配图...", file=sys.stderr)
+        images = fetch_top_images(topics_data["topics"], max_count=3)
+        print(f"   成功抓取 {len(images)} 张", file=sys.stderr)
     else:
-        # 2) 检查缓存（按主分类缓存）
-        cache_dir = Path(args.cache_dir)
-        cache_path = _get_cached_bg_path(str(cache_dir), dominant_cat)
-        cache_days = args.cache_days
+        print("ℹ️  跳过 OG 图抓取", file=sys.stderr)
 
-        if not args.force_regen and cache_days > 0 and _is_cache_valid(cache_path, cache_days):
-            print(f"📦 使用缓存背景图: {cache_path}", file=sys.stderr)
-            base_img = Image.open(cache_path).convert("RGBA")
-            if base_img.size != (COVER_SIZE, COVER_SIZE):
-                base_img = base_img.resize((COVER_SIZE, COVER_SIZE), Image.LANCZOS)
-        else:
-            # 3) 缓存无效或强制重新生成 → 调 API
-            reason = "强制重新生成" if args.force_regen else (
-                "缓存过期" if cache_path.exists() else "无缓存"
-            )
-            print(f"🎨 {reason}，生成背景...", file=sys.stderr)
-            bg_bytes = generate_bg_image(bg_prompt, colors=colors)
-            base_img = Image.open(io.BytesIO(bg_bytes)).convert("RGBA")
-            print(f"  ✅ 背景图已生成 ({len(bg_bytes)} bytes)", file=sys.stderr)
+    # 拼贴
+    print("🎨 拼贴背景...", file=sys.stderr)
+    canvas = _create_collage(images, tint_color)
 
-            # 保存到缓存
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            base_img.convert("RGB").save(str(cache_path), "PNG")
-            print(f"  💾 背景图已缓存: {cache_path}", file=sys.stderr)
+    # 叠加遮罩
+    print("🌫️  叠加渐变遮罩...", file=sys.stderr)
+    canvas = _add_overlay(canvas)
 
-            # 保存背景图（--save-base 调试用）
-            if args.save_base:
-                Path(args.save_base).parent.mkdir(parents=True, exist_ok=True)
-                base_img.convert("RGB").save(args.save_base, "PNG")
-                print(f"  💾 背景图已保存: {args.save_base}", file=sys.stderr)
+    # 文字层
+    print("✏️  渲染文字层...", file=sys.stderr)
+    canvas = _render_text_layer(canvas, topics_data, date_str, tint_color)
 
-    # 叠加文字层
-    print("✏️  叠加文字层...", file=sys.stderr)
-    final_img = render_cover_text(base_img, topics_data, date_str, colors=colors)
-
-    # 输出
+    # 保存
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    final_img.save(args.output, "PNG", quality=95)
+    canvas.save(args.output, "PNG", quality=95)
     file_size = Path(args.output).stat().st_size
     print(f"\n✅ 封面图已保存: {args.output} ({file_size} bytes)", file=sys.stderr)
-    print(f"   尺寸: {final_img.size[0]}x{final_img.size[1]}", file=sys.stderr)
-    print(f"   风格: 明亮科技风（浅蓝渐变背景 + Pillow 叠字）", file=sys.stderr)
+    print(f"   尺寸: {canvas.size[0]}x{canvas.size[1]}", file=sys.stderr)
 
 
 if __name__ == "__main__":
